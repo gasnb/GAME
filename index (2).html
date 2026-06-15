@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Echoes of the Surface</title>
+<style>
+  :root{
+    --steel:#3a3f44; --steel-lt:#5a6168; --char:#15181a; --char2:#1e2326;
+    --rust:#b5652d; --rust-lt:#d98a3f; --acid:#8fd14f; --haz:#f2c12e;
+    --alarm:#e3431f; --ink:#d7d2c4; --ink-dim:#8a8478; --comp:#5fd0c0;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:#0c0e0f;color:var(--ink);
+    font-family:"DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace;
+    -webkit-font-smoothing:none;}
+  #wrap{max-width:1024px;margin:0 auto;padding:14px;}
+  h1{font-size:15px;letter-spacing:3px;text-transform:uppercase;margin:0 0 2px;color:var(--ink);}
+  h1 .sub{color:var(--rust-lt);}
+  .tag{font-size:11px;letter-spacing:1px;color:var(--ink-dim);margin:0 0 12px;}
+  #stage{position:relative;width:100%;border:2px solid var(--steel);
+    border-radius:4px;background:#000;overflow:hidden;box-shadow:0 0 0 4px #0c0e0f,0 12px 40px rgba(0,0,0,.6);}
+  canvas{display:block;width:100%;height:auto;image-rendering:pixelated;
+    image-rendering:crisp-edges;background:#101314;}
+  canvas.aim{cursor:crosshair;}
+
+  /* ---------- overlays (menus / end screens) ---------- */
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;padding:24px;
+    background:rgba(8,10,11,.88);backdrop-filter:blur(2px);z-index:30;}
+  .overlay.hide{display:none;}
+  .overlay h2{font-size:26px;letter-spacing:5px;text-transform:uppercase;margin:0 0 6px;}
+  .overlay p{font-size:12px;line-height:1.7;color:var(--ink-dim);max-width:560px;margin:4px 0;}
+  .win h2{color:var(--acid);} .dead h2{color:var(--alarm);}
+  .keys{margin:14px auto;font-size:11px;color:var(--ink-dim);line-height:1.9;max-width:600px;
+    border:1px solid var(--steel);border-radius:4px;padding:12px 16px;text-align:left;
+    background:rgba(30,35,38,.5);}
+  .keys b{color:var(--ink);} .keys .k{color:var(--haz);}
+  button{font-family:inherit;font-size:13px;letter-spacing:2px;
+    text-transform:uppercase;color:#15181a;background:var(--haz);border:none;
+    border-bottom:4px solid #a8851a;padding:11px 26px;border-radius:3px;cursor:pointer;margin-top:14px;}
+  button:hover{background:var(--rust-lt);border-bottom-color:#8a4f1f;}
+  button:active{transform:translateY(2px);border-bottom-width:2px;}
+  button.sm{font-size:11px;padding:6px 12px;margin:3px;border-bottom-width:3px;letter-spacing:1px;}
+  button.alt{background:var(--steel-lt);color:var(--ink);border-bottom-color:#23272a;}
+  button.alt:hover{background:#6b727a;}
+  button:disabled{background:#33383b;color:#6a6e72;border-bottom-color:#23272a;cursor:not-allowed;}
+  .res{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin:10px 0;font-size:12px;}
+  .res span{color:var(--ink);} .res b{color:var(--acid);font-size:15px;}
+  .foot{margin-top:10px;font-size:10px;color:var(--ink-dim);letter-spacing:1px;}
+  .lost{color:var(--alarm);}
+
+  /* ---------- vault resource bar ---------- */
+  #topbar{position:absolute;top:0;left:0;right:0;z-index:20;display:flex;gap:10px;flex-wrap:wrap;
+    align-items:center;padding:6px 10px;font-size:12px;letter-spacing:.5px;
+    background:linear-gradient(180deg,rgba(12,14,15,.96),rgba(12,14,15,.55));border-bottom:1px solid #23272a;}
+  #topbar.hide{display:none;}
+  #topbar .r{display:flex;align-items:center;gap:5px;color:var(--ink);}
+  #topbar .r i{width:9px;height:9px;display:inline-block;border-radius:1px;}
+  #topbar .r b{color:#fff;font-weight:bold;}
+  #topbar .pw{margin-left:auto;color:var(--ink-dim);}
+  #topbar .pw b{color:var(--acid);}
+  #topbar .pw.brown b{color:var(--alarm);}
+
+  /* ---------- interaction hint ---------- */
+  #hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:20;
+    font-size:12px;letter-spacing:1px;color:#15181a;background:var(--haz);
+    padding:5px 14px;border-radius:3px;border-bottom:3px solid #a8851a;white-space:nowrap;}
+  #hint.hide{display:none;}
+  #hint .k{background:#15181a;color:var(--haz);padding:1px 5px;border-radius:2px;margin-right:5px;}
+
+  /* ---------- station / shop panel ---------- */
+  #panel{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
+    padding:18px;background:rgba(8,10,11,.78);backdrop-filter:blur(3px);}
+  #panel.hide{display:none;}
+  .pbox{width:100%;max-width:560px;max-height:100%;overflow:auto;background:#16191b;
+    border:2px solid var(--steel);border-radius:5px;box-shadow:0 14px 50px rgba(0,0,0,.7);}
+  .phead{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:11px 14px;background:linear-gradient(180deg,#22272a,#191d1f);border-bottom:2px solid #0c0e0f;}
+  .phead h3{margin:0;font-size:14px;letter-spacing:3px;text-transform:uppercase;color:var(--haz);}
+  .phead .who{font-size:10px;color:var(--ink-dim);letter-spacing:1px;}
+  .pbody{padding:14px 16px;font-size:12px;line-height:1.6;}
+  .pbody p.desc{color:var(--ink-dim);margin:0 0 12px;font-size:11px;line-height:1.6;}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:9px 10px;margin-bottom:7px;background:#1d2225;border:1px solid #2a3034;border-radius:4px;}
+  .row .lab{flex:1;}
+  .row .lab b{color:var(--ink);} .row .lab small{color:var(--ink-dim);display:block;font-size:10px;margin-top:2px;}
+  .cost{font-size:10px;color:var(--haz);white-space:nowrap;}
+  .cost .no{color:var(--alarm);}
+  .barwrap{height:7px;background:#0e1213;border-radius:3px;overflow:hidden;margin-top:5px;border:1px solid #2a3034;}
+  .barwrap i{display:block;height:100%;background:var(--acid);}
+  .pill{display:inline-block;font-size:9px;letter-spacing:1px;padding:2px 7px;border-radius:9px;
+    background:#2a3034;color:var(--ink-dim);margin-left:6px;text-transform:uppercase;}
+  .pill.on{background:#1f3a1c;color:var(--acid);} .pill.off{background:#3a1f1c;color:var(--alarm);}
+  .note{font-size:10px;color:var(--ink-dim);margin-top:8px;line-height:1.6;}
+  .tools{display:flex;gap:6px;align-items:center;}
+  .selw{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;}
+  .selw button.on{background:var(--acid);border-bottom-color:#4f7a2a;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>Echoes of the Surface <span class="sub">// vault &amp; surface</span></h1>
+  <p class="tag">scavenge the dead world · power the vault · farm, craft &amp; automate · go again</p>
+
+  <div id="stage">
+    <canvas id="game" width="512" height="288"></canvas>
+
+    <!-- vault resource bar -->
+    <div id="topbar" class="hide"></div>
+    <!-- interaction hint -->
+    <div id="hint" class="hide"></div>
+    <!-- station / shop panel -->
+    <div id="panel" class="hide"><div class="pbox">
+      <div class="phead"><h3 id="panelTitle"></h3><span class="who" id="panelWho"></span></div>
+      <div class="pbody" id="panelBody"></div>
+    </div></div>
+
+    <!-- START -->
+    <div id="startScreen" class="overlay">
+      <h2>Echoes of the Surface</h2>
+      <p>The old world died on the surface. You live below, in the Vault — a flickering pocket of light kept alive by one failing reactor. Raid the ruins for scrap and Ark-cores, haul it home, and rebuild: factories, hydroponics, a workshop, a scrap dog. Then go back up and take more.</p>
+      <div class="keys">
+        <div><b>VAULT</b> &nbsp; <span class="k">WASD / Arrows</span> walk &nbsp;·&nbsp; <span class="k">E</span> use station &nbsp;·&nbsp; <span class="k">Esc</span> close</div>
+        <div><b>RAID</b> &nbsp; <span class="k">WASD</span> move &nbsp;·&nbsp; <span class="k">Mouse</span> aim &nbsp;·&nbsp; <span class="k">Click</span> fire &nbsp;·&nbsp; <span class="k">1-4</span> weapons</div>
+        <div><b>RAID</b> &nbsp; <span class="k">E</span> crack Ark &nbsp;·&nbsp; <span class="k">Space</span> lock splice &nbsp;·&nbsp; <span class="k">F</span> dog fetch &nbsp;·&nbsp; <span class="k">Q</span> dog bark</div>
+      </div>
+      <div class="tools">
+        <button id="startBtn">Enter the Vault</button>
+        <button id="wipeBtn" class="alt sm">Wipe save</button>
+      </div>
+      <p class="foot">progress saves automatically in this browser</p>
+    </div>
+
+    <!-- RAID END -->
+    <div id="endScreen" class="overlay hide">
+      <div id="endInner"></div>
+    </div>
+  </div>
+  <p class="foot">single-file build · procedural pixel art, no external assets · tune values freely</p>
+</div>
+
+<script>
+"use strict";
+/* ====================================================================
+   ECHOES OF THE SURFACE
+   A 2D top-down scavenger / extraction shooter with an industrial base-
+   building meta-game ("The Vault"). Single file, procedural pixel art.
+
+   SCENES
+     menu  -> startScreen overlay
+     vault -> walk the base, use stations (DOM panels), deploy to a raid
+     raid  -> the surface loop (loot, crack Arks, extract under assault)
+
+   Loot + spent ammo + grown crops + factory output all persist between
+   raids in localStorage (SAVE). Factories tick in real time, even offline.
+   ==================================================================== */
+
+const cv = document.getElementById("game");
+const ctx = cv.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+
+const BASE_W = 512, BASE_H = 288;
+
+/* ---- palette ---- */
+const C = {
+  ground:"#13181a", ground2:"#171d1f", grime:"#0e1213",
+  wall:"#3a3f44", wallTop:"#525960", wallShade:"#23272a", rust:"#7a4322",
+  player:"#2f3d3c", playerHi:"#475a58", strap:"#c8a86a", helm:"#4a4f54", visor:"#7fd14f",
+  tick:"#c0392b", tickDark:"#5a1f15", tickEye:"#f2c12e",
+  hunter:"#6a7076", hunterDark:"#3c4146", eye:"#e3431f", cone:"rgba(227,67,31,0.10)",
+  drone:"#4a5a66", droneLite:"#36c5e0", rotor:"#9aa0a6",
+  dog:"#7d6b55", dogDark:"#473a2c", dogEye:"#36c5e0",
+  scrap:"#b5652d", alloy:"#9aa0a6", comp:"#5fd0c0", ammo:"#f2c12e", med:"#e05c6e",
+  water:"#3f9fd1", fert:"#7a5a2a", herb:"#6fbf4f", fungi:"#b06fd1", credits:"#e8d27a",
+  bullet:"#ffe08a", ebullet:"#ff7a4a", gauss:"#9fe0ff", fire:"#ff7a2a",
+  acid:"#8fd14f", haz:"#f2c12e", alarm:"#e3431f", ink:"#d7d2c4", inkdim:"#8a8478",
+  vfloor:"#191f22", vfloor2:"#1d2429", vgrid:"#0f1416", panel:"#22282c",
+};
+/* per-resource swatch colors for the HUD */
+const RESCOL = { scrap:C.scrap, alloy:C.alloy, cores:C.comp, ammo:C.ammo, water:C.water,
+  fert:C.fert, credits:C.credits, herb:C.herb, fungi:C.fungi, med:C.med, parts:"#b08a5a" };
+const RESNAME = { scrap:"Scrap", alloy:"Alloy", cores:"Cores", ammo:"Ammo", water:"Water",
+  fert:"Fert", credits:"Cr", herb:"Herb", fungi:"Fungi", med:"Med", parts:"Parts" };
+
+/* ---- input ---- */
+const keys = {};
+const mouse = { x: BASE_W/2, y: BASE_H/2, down:false };
+addEventListener("keydown", e=>{
+  keys[e.code] = true;
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault();
+  if (SCENE === "raid") onRaidKey(e.code);
+  else if (SCENE === "vault") onVaultKey(e.code);
+});
+addEventListener("keyup", e=>{ keys[e.code] = false; });
+cv.addEventListener("mousemove", e=>{
+  const r = cv.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) * (BASE_W / r.width);
+  mouse.y = (e.clientY - r.top)  * (BASE_H / r.height);
+});
+cv.addEventListener("mousedown", ()=>{ mouse.down = true; initAudio(); });
+addEventListener("mouseup", ()=>{ mouse.down = false; });
+cv.addEventListener("contextmenu", e=>e.preventDefault());
+
+/* ---- tiny web-audio sfx (optional, safe) ---- */
+let AC = null;
+function initAudio(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ AC=null; } } if(AC&&AC.state==="suspended") AC.resume(); }
+function blip(freq,dur,type="square",vol=0.06){ if(!AC)return; try{
+  const o=AC.createOscillator(),g=AC.createGain(); o.type=type; o.frequency.value=freq;
+  o.connect(g); g.connect(AC.destination); g.gain.setValueAtTime(vol,AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+dur); o.start(); o.stop(AC.currentTime+dur);
+}catch(e){} }
+function noise(dur,vol=0.12){ if(!AC)return; try{
+  const n=Math.floor(AC.sampleRate*dur),buf=AC.createBuffer(1,n,AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
+  const s=AC.createBufferSource(); s.buffer=buf; const g=AC.createGain(); g.gain.value=vol;
+  s.connect(g); g.connect(AC.destination); s.start();
+}catch(e){} }
+const sfx = {
+  shot(){ noise(0.08,0.10); blip(180,0.06,"square",0.05); },
+  nail(){ blip(420,0.04,"square",0.04); },
+  gauss(){ blip(120,0.05,"sawtooth",0.05); blip(900,0.18,"sine",0.06); noise(0.05,0.05); },
+  flame(){ noise(0.06,0.05); },
+  boom(){ noise(0.3,0.18); blip(70,0.3,"sawtooth",0.10); },
+  pick(){ blip(660,0.05,"square",0.05); blip(990,0.06,"square",0.04); },
+  hurt(){ blip(120,0.12,"sawtooth",0.08); },
+  bark(){ blip(300,0.05,"square",0.06); blip(200,0.07,"square",0.05); },
+  alarm(){ blip(880,0.12,"square",0.07); },
+  ui(){ blip(520,0.03,"square",0.04); },
+  buy(){ blip(700,0.05,"square",0.05); blip(1040,0.06,"square",0.04); },
+  err(){ blip(150,0.10,"square",0.06); },
+  build(){ blip(300,0.06,"square",0.05); blip(450,0.07,"square",0.05); blip(620,0.08,"square",0.04); },
+};
+
+/* ---- helpers ---- */
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const dist=(ax,ay,bx,by)=>Math.hypot(ax-bx,ay-by);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const fmt=(n)=>Math.round(n).toString();
+function angTo(ax,ay,bx,by){ return Math.atan2(by-ay,bx-ax); }
+function angDiff(a,b){ let d=a-b; while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI; return Math.abs(d); }
+function aabb(e){ return {x:e.x-e.hw,y:e.y-e.hh,w:e.hw*2,h:e.hh*2}; }
+function overlapR(a,b){ return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y; }
+function px(x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(Math.round(x),Math.round(y),w,h); }
+
+/* ====================================================================
+   PERSISTENT SAVE  (the meta-game economy)
+   ==================================================================== */
+const SAVE_KEY = "eots_save_v1";
+const SECURE_CAP = 5;              // items kept on death
+const OFFLINE_CAP = 8*3600;        // max seconds of offline factory progress
+
+function newSave(){
+  return {
+    v:1,
+    res:{ scrap:18, alloy:4, cores:0, ammo:55, water:8, fert:4, credits:25,
+          herb:0, fungi:0, med:1, parts:2 },
+    gen:{ level:1 },                                  // core generator -> power cap
+    refinery:{ built:false, level:1 },                // scrap -> alloy
+    ammopress:{ built:false, level:1 },               // scrap -> ammo
+    buf:{ alloy:0, ammo:0 },                          // fractional factory output
+    hydro:{ tanks:1 },                                // number of hydroponics tanks owned
+    tanks:[ {crop:null, grow:0} ],                    // per-tank state
+    weapons:{
+      shotgun:{ own:true,  cond:100, lvl:0 },
+      nail:   { own:true,  cond:100, lvl:0 },
+      gauss:  { own:false, cond:100, lvl:0 },
+      flamer: { own:false, cond:100, lvl:0 },
+    },
+    blueprints:{ gauss:false, flamer:false, refineryII:false, ammopressII:false },
+    dog:{ alive:true, integrity:100, buff:"craft" },  // craft | scout | guard
+    stats:{ raids:0, extracts:0, deaths:0, coresHauled:0 },
+    lastTick: Date.now(),
+  };
+}
+let SAVE = null;
+function loadSave(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(raw){ const s=JSON.parse(raw); if(s&&s.v===1){ return migrate(s); } }
+  }catch(e){}
+  return newSave();
+}
+function migrate(s){
+  // ensure tanks array length matches owned tanks (defensive)
+  const def = newSave();
+  s.res = Object.assign({}, def.res, s.res||{});
+  s.weapons = Object.assign({}, def.weapons, s.weapons||{});
+  s.blueprints = Object.assign({}, def.blueprints, s.blueprints||{});
+  s.dog = Object.assign({}, def.dog, s.dog||{});
+  s.stats = Object.assign({}, def.stats, s.stats||{});
+  s.buf = Object.assign({}, def.buf, s.buf||{});
+  if(!Array.isArray(s.tanks)) s.tanks=[{crop:null,grow:0}];
+  while(s.tanks.length < (s.hydro?s.hydro.tanks:1)) s.tanks.push({crop:null,grow:0});
+  return s;
+}
+function save(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); }catch(e){} }
+function wipeSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} SAVE=newSave(); save(); }
+
+/* ---- economy helpers ---- */
+function R(k){ return SAVE.res[k]||0; }
+function addRes(k,n){ SAVE.res[k]=Math.max(0,(SAVE.res[k]||0)+n); }
+function canPay(cost){ for(const k in cost){ if(R(k) < cost[k]) return false; } return true; }
+function pay(cost){ if(!canPay(cost)) return false; for(const k in cost) addRes(k,-cost[k]); return true; }
+function costStr(cost){
+  return Object.keys(cost).map(k=>{
+    const ok = R(k) >= cost[k];
+    return `<span class="${ok?'':'no'}">${cost[k]} ${RESNAME[k]||k}</span>`;
+  }).join("  ");
+}
+
+/* ---- power model ---- */
+function genCap(){ return 6 + SAVE.gen.level*4; }                 // L1=10, L2=14 ...
+function powerUsed(){
+  let u=0;
+  if(SAVE.refinery.built) u += 3*SAVE.refinery.level;
+  if(SAVE.ammopress.built) u += 3*SAVE.ammopress.level;
+  for(const t of SAVE.tanks){ if(t.crop) u += 2; }
+  return u;
+}
+function brownout(){ const u=powerUsed(); return u<=0?1:Math.min(1, genCap()/u); }
+
+/* ---- factory tick (real-time, also offline) ---- */
+const REFINE_T = 7;   // seconds per alloy
+const AMMO_T   = 5;   // seconds per ammo-batch
+const AMMO_BATCH = 4;
+const GROW_T   = { herb:22, fungi:34 };  // seconds to ripen
+function dogCraftMul(){ return (SAVE.dog.alive && SAVE.dog.buff==="craft") ? 1.25 : 1; }
+
+function tickFactories(sec){
+  if(sec<=0) return;
+  const bo = brownout() * dogCraftMul();
+  // refinery: scrap -> alloy
+  if(SAVE.refinery.built){
+    const rate = (SAVE.refinery.level/REFINE_T)*bo;     // alloy per second (if scrap available)
+    let made = rate*sec;
+    const maxByScrap = R("scrap")/2;                    // 2 scrap -> 1 alloy
+    made = Math.min(made, maxByScrap);
+    if(made>0){ addRes("scrap",-made*2); SAVE.buf.alloy += made; }
+  }
+  // ammo press: scrap -> ammo
+  if(SAVE.ammopress.built){
+    const rate = (SAVE.ammopress.level*AMMO_BATCH/AMMO_T)*bo;
+    let made = rate*sec;
+    const maxByScrap = R("scrap")*2;                    // 1 scrap -> 2 ammo
+    made = Math.min(made, maxByScrap);
+    if(made>0){ addRes("scrap",-made/2); SAVE.buf.ammo += made; }
+  }
+  // flush integer buffers
+  if(SAVE.buf.alloy>=1){ const n=Math.floor(SAVE.buf.alloy); addRes("alloy",n); SAVE.buf.alloy-=n; }
+  if(SAVE.buf.ammo>=1){ const n=Math.floor(SAVE.buf.ammo); addRes("ammo",n); SAVE.buf.ammo-=n; }
+  // hydroponics growth
+  for(const t of SAVE.tanks){
+    if(t.crop){ const need=GROW_T[t.crop]; if(t.grow<need){ t.grow=Math.min(need, t.grow + sec*brownout()); } }
+  }
+}
+function catchUpOffline(){
+  const now=Date.now(); let sec=(now-(SAVE.lastTick||now))/1000;
+  if(sec>OFFLINE_CAP) sec=OFFLINE_CAP;
+  if(sec>0) tickFactories(sec);
+  SAVE.lastTick=now; save();
+}
+
+/* ====================================================================
+   SCENE DISPATCH
+   ==================================================================== */
+let SCENE = "menu";   // menu | vault | raid
+function setScene(s){
+  SCENE = s;
+  cv.classList.toggle("aim", s==="raid");
+  document.getElementById("topbar").classList.toggle("hide", s!=="vault");
+  if(s!=="vault"){ document.getElementById("hint").classList.add("hide"); }
+}
+
+/* ====================================================================
+   THE VAULT  (base hub)
+   ==================================================================== */
+const VAULT = {
+  w:760, h:430, cam:{x:0,y:0},
+  player:{ x:380, y:330, hw:5, hh:6, face:1 },
+  walls:[], stations:[], near:null, t:0,
+};
+function buildVault(){
+  VAULT.walls = [
+    {x:0,y:0,w:VAULT.w,h:18}, {x:0,y:VAULT.h-18,w:VAULT.w,h:18},
+    {x:0,y:0,w:18,h:VAULT.h}, {x:VAULT.w-18,y:0,w:18,h:VAULT.h},
+    // a couple of interior pillars for flavor / collision
+    {x:360,y:150,w:40,h:14}, {x:200,y:250,w:14,h:60}, {x:560,y:250,w:14,h:60},
+  ];
+  // stations: id, label, who(npc), x,y (center), color accent
+  VAULT.stations = [
+    {id:"generator", label:"CORE GENERATOR", x:80,  y:70,  c:C.acid},
+    {id:"refinery",  label:"SCRAP REFINERY", x:200, y:70,  c:C.alloy},
+    {id:"ammopress", label:"AMMO PRESS",     x:320, y:70,  c:C.ammo},
+    {id:"workbench", label:"WEAPON BENCH",   x:460, y:70,  c:C.rust},
+    {id:"medstation",label:"MED-STATION",    x:600, y:70,  c:C.med},
+    {id:"hydro",     label:"HYDROPONICS",    x:680, y:200, c:C.herb},
+    {id:"botanist",  label:"BOTANIST",       x:680, y:330, c:C.fungi, who:"npc"},
+    {id:"engineer",  label:"SCRAP ENGINEER", x:470, y:360, c:C.comp,  who:"npc"},
+    {id:"smuggler",  label:"SMUGGLER",       x:300, y:360, c:C.haz,   who:"npc"},
+    {id:"dogpen",    label:"SCRAP DOG PEN",  x:140, y:330, c:C.dogEye},
+    {id:"stash",     label:"STASH",          x:80,  y:200, c:C.ink},
+    {id:"elevator",  label:"ELEVATOR",       x:380, y:240, c:C.alarm, big:true},
+  ];
+  VAULT.player.x=380; VAULT.player.y=300;
+}
+function enterVault(){
+  setScene("vault");
+  catchUpOffline();
+  refreshTopbar();
+}
+function onVaultKey(code){
+  if(panelOpen()){
+    if(code==="KeyE"||code==="Escape") closePanel();
+    return;
+  }
+  if(code==="KeyE" && VAULT.near){ openStation(VAULT.near.id); }
+}
+function vaultMove(dt){
+  const p=VAULT.player; let mx=0,my=0;
+  if(keys.KeyW||keys.ArrowUp)my-=1; if(keys.KeyS||keys.ArrowDown)my+=1;
+  if(keys.KeyA||keys.ArrowLeft)mx-=1; if(keys.KeyD||keys.ArrowRight)mx+=1;
+  if(mx||my){ const m=Math.hypot(mx,my); mx/=m; my/=m; p.face=mx<0?-1:(mx>0?1:p.face); }
+  const spd=92;
+  // move with wall collision
+  p.x+=mx*spd*dt;
+  for(const w of VAULT.walls){ const a=aabb(p); if(overlapR(a,w)){ if(mx>0)p.x=w.x-p.hw; else if(mx<0)p.x=w.x+w.w+p.hw; } }
+  p.y+=my*spd*dt;
+  for(const w of VAULT.walls){ const a=aabb(p); if(overlapR(a,w)){ if(my>0)p.y=w.y-p.hh; else if(my<0)p.y=w.y+w.h+p.hh; } }
+  p.x=clamp(p.x,p.hw,VAULT.w-p.hw); p.y=clamp(p.y,p.hh,VAULT.h-p.hh);
+  // nearest station
+  let best=null,bd=34;
+  for(const s of VAULT.stations){ const d=dist(p.x,p.y,s.x,s.y); if(d<bd){bd=d;best=s;} }
+  VAULT.near=best;
+  // hint
+  const hint=document.getElementById("hint");
+  if(best && !panelOpen()){
+    hint.classList.remove("hide");
+    hint.innerHTML = `<span class="k">E</span>${best.label}`;
+  } else hint.classList.add("hide");
+}
+function updateVault(dt){
+  VAULT.t+=dt;
+  if(!panelOpen()){ tickFactories(dt); SAVE.lastTick=Date.now(); vaultMove(dt); }
+  // camera
+  const p=VAULT.player;
+  const tx=clamp(p.x-BASE_W/2,0,Math.max(0,VAULT.w-BASE_W));
+  const ty=clamp(p.y-BASE_H/2,0,Math.max(0,VAULT.h-BASE_H));
+  VAULT.cam.x+=(tx-VAULT.cam.x)*Math.min(1,dt*8); VAULT.cam.y+=(ty-VAULT.cam.y)*Math.min(1,dt*8);
+  refreshTopbar();
+}
+
+/* ---- vault drawing ---- */
+function drawVault(){
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,BASE_W,BASE_H);
+  ctx.save(); ctx.translate(-Math.round(VAULT.cam.x),-Math.round(VAULT.cam.y));
+  // floor
+  px(0,0,VAULT.w,VAULT.h,C.vfloor);
+  for(let y=0;y<VAULT.h;y+=24){ for(let x=0;x<VAULT.w;x+=24){
+    if((x/24+y/24)%2===0) px(x,y,24,24,C.vfloor2);
+    px(x,y,24,1,C.vgrid); px(x,y,1,24,C.vgrid);
+  }}
+  // walls
+  for(const w of VAULT.walls){
+    px(w.x,w.y,w.w,w.h,C.wallShade); px(w.x,w.y,w.w,Math.min(4,w.h),C.wallTop);
+    px(w.x,w.y,Math.min(4,w.w),w.h,C.wall);
+    if(w.w>30&&w.h>20){ px(w.x+w.w*0.3,w.y+4,3,w.h-6,C.rust); }
+  }
+  // power conduits faintly linking generator to factories
+  ctx.strokeStyle="rgba(143,209,79,0.10)"; ctx.lineWidth=2; ctx.beginPath();
+  ctx.moveTo(80,70); ctx.lineTo(200,70); ctx.lineTo(320,70); ctx.stroke();
+  // stations
+  for(const s of VAULT.stations) drawStation(s);
+  // dog wandering near pen if alive
+  if(SAVE.dog.alive){ const dp=stationById("dogpen"); const bob=Math.sin(VAULT.t*2)*2;
+    drawDogSprite(dp.x+18, dp.y+6+bob, 1); }
+  // player
+  drawVaultPlayer(VAULT.player);
+  ctx.restore();
+
+  drawVaultVignette();
+}
+function stationById(id){ return VAULT.stations.find(s=>s.id===id); }
+function drawStation(s){
+  const near = VAULT.near===s;
+  const x=s.x, y=s.y, big=s.big;
+  const w = big?34:26, h=big?28:22;
+  // shadow
+  px(x-w/2,y+h/2-2,w,4,"#0a0c0d");
+  if(s.who==="npc"){ drawNPC(s); }
+  else if(s.id==="elevator"){ drawElevator(s); }
+  else if(s.id==="hydro"){ drawHydro(s); }
+  else { // generic machine
+    px(x-w/2,y-h/2,w,h,C.panel);
+    px(x-w/2,y-h/2,w,3,"#3a4248");
+    px(x-w/2,y-h/2,3,h,"#2c3338");
+    // accent vent + light
+    px(x-w/2+3,y-2,w-6,3,"#13181a");
+    const lit = (Math.sin(VAULT.t*3+x)>0)? s.c : "#2a3034";
+    px(x+w/2-6,y-h/2+3,3,3,lit);
+    // station-specific glyph
+    drawStationGlyph(s,x,y);
+  }
+  // label when near
+  if(near){
+    ctx.fillStyle=C.haz; ctx.font="6px monospace"; ctx.textAlign="center";
+    ctx.fillText(s.label, x, y-h/2-4);
+    // selection bracket
+    ctx.strokeStyle=C.haz; ctx.lineWidth=1;
+    ctx.strokeRect(Math.round(x-w/2-2)+0.5,Math.round(y-h/2-2)+0.5,w+4,h+4);
+  }
+}
+function drawStationGlyph(s,x,y){
+  if(s.id==="generator"){ // pulsing core
+    const r=Math.sin(VAULT.t*4)*0.4+0.6; ctx.globalAlpha=r; px(x-3,y-3,6,6,C.acid); ctx.globalAlpha=1;
+    px(x-1,y-1,2,2,"#eaffd6");
+  } else if(s.id==="refinery"){ px(x-5,y-4,3,8,C.alloy); px(x+2,y-4,3,8,C.alloy); px(x-5,y-5,10,2,"#cfd4d8"); }
+  else if(s.id==="ammopress"){ px(x-4,y-4,8,3,C.ammo); px(x-4,y+1,8,2,"#7a5a10"); }
+  else if(s.id==="workbench"){ px(x-5,y-1,10,2,C.rust); px(x-2,y-5,2,5,"#888"); }
+  else if(s.id==="medstation"){ px(x-1,y-4,2,8,"#fff"); px(x-4,y-1,8,2,"#fff"); }
+  else if(s.id==="stash"){ px(x-5,y-4,10,8,"#2a2118"); px(x-5,y,10,1,"#4a3a28"); px(x-1,y-2,2,2,C.haz); }
+}
+function drawHydro(s){
+  const x=s.x,y=s.y;
+  px(x-16,y-12,32,24,"#16201c"); px(x-16,y-12,32,3,"#24322a");
+  // up to 4 tank slots shown; fill based on owned + growth
+  for(let i=0;i<4;i++){
+    const tx=x-13+i*8, ty=y-7;
+    const owned = i < SAVE.hydro.tanks;
+    px(tx,ty,6,14, owned?"#0e1a14":"#10130f");
+    if(owned){
+      const t=SAVE.tanks[i];
+      if(t && t.crop){
+        const need=GROW_T[t.crop], g=clamp(t.grow/need,0,1);
+        const col=t.crop==="herb"?C.herb:C.fungi;
+        const fh=Math.round(12*g);
+        px(tx+1,ty+13-fh,4,fh,col);
+        if(g>=1){ px(tx+1,ty,4,2,"#fff"); } // ripe cap glint
+      } else { px(tx+2,ty+5,2,6,"#1f3a2a"); }
+    }
+  }
+}
+function drawElevator(s){
+  const x=s.x,y=s.y;
+  px(x-17,y-14,34,28,"#1a1414"); px(x-17,y-14,34,3,"#3a2020");
+  // hazard stripes
+  for(let i=0;i<6;i++) px(x-15+i*5,y+8,3,3, i%2?C.haz:"#1a1414");
+  // doors
+  px(x-12,y-10,11,18,"#202a2c"); px(x+1,y-10,11,18,"#202a2c");
+  px(x-1,y-10,2,18,"#0c0e0f");
+  const lit=Math.sin(VAULT.t*5)>0?C.alarm:"#3a1010"; px(x-2,y-13,4,2,lit);
+  // up arrow
+  px(x-1,y-6,2,8,C.haz); px(x-3,y-3,6,2,C.haz);
+}
+function drawNPC(s){
+  const x=s.x,y=s.y;
+  // little stall / counter
+  px(x-13,y-2,26,12,"#241d16"); px(x-13,y-2,26,2,"#3a2e22");
+  // npc body, tinted by accent
+  px(x-4,y-12,8,9,s.c); px(x-4,y-12,8,2,"#fff3"); px(x-3,y-16,6,5,C.helm);
+  px(x-2,y-15,4,2,"#cfe");
+  // sign light
+  const lit=(Math.sin(VAULT.t*3+x)>0)?s.c:"#2a3034"; px(x+8,y-14,3,3,lit);
+}
+function drawVaultPlayer(p){
+  px(p.x-5,p.y+5,10,3,"#0a0c0d");
+  px(p.x-4,p.y-3,8,9,C.player); px(p.x-4,p.y-3,8,2,C.playerHi); px(p.x-4,p.y+3,8,2,C.strap);
+  px(p.x-3,p.y-7,6,5,C.helm); px(p.x-2,p.y-6,4,2,C.visor);
+  // face direction nub
+  px(p.x+(p.face>0?3:-4),p.y-1,1,2,"#888");
+}
+function drawDogSprite(x,y,face){
+  px(x-4,y+3,8,2,"#0a0c0d");
+  px(x-4,y-2,8,5,C.dog); px(x-4,y-2,8,1,"#9a8870");
+  px(x+(face>0?3:-5),y-3,3,3,C.dogDark);
+  px(x+(face>0?4:-4),y-3,1,1,C.dogEye);
+}
+function drawVaultVignette(){
+  const g=ctx.createRadialGradient(BASE_W/2,BASE_H/2,110,BASE_W/2,BASE_H/2,330);
+  g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"rgba(0,0,0,0.5)");
+  ctx.fillStyle=g; ctx.fillRect(0,0,BASE_W,BASE_H);
+}
+
+/* ---- vault topbar (DOM) ---- */
+function refreshTopbar(){
+  const bar=document.getElementById("topbar");
+  if(SCENE!=="vault"){ return; }
+  const order=["scrap","alloy","cores","ammo","credits","water","fert","herb","fungi","med","parts"];
+  let h="";
+  for(const k of order){
+    h+=`<span class="r"><i style="background:${RESCOL_safe(k)}"></i>${RESNAME[k]} <b>${fmt(R(k))}</b></span>`;
+  }
+  const used=powerUsed(), cap=genCap(), brown=used>cap;
+  h+=`<span class="pw${brown?' brown':''}">PWR <b>${used}/${cap}</b></span>`;
+  bar.innerHTML=h;
+}
+function RESCOL_safe(k){ return RESCOL[k]||"#888"; }
+
+/* ====================================================================
+   STATION PANELS  (DOM overlays)
+   ==================================================================== */
+let CUR_PANEL=null;
+function panelOpen(){ return CUR_PANEL!==null; }
+function openStation(id){ CUR_PANEL=id; sfx.ui(); renderPanel(); document.getElementById("panel").classList.remove("hide"); document.getElementById("hint").classList.add("hide"); }
+function closePanel(){ CUR_PANEL=null; sfx.ui(); document.getElementById("panel").classList.add("hide"); save(); }
+function rerender(){ if(panelOpen()) renderPanel(); refreshTopbar(); }
+
+document.getElementById("panel").addEventListener("click",(e)=>{
+  const b=e.target.closest("[data-act]"); if(!b) return;
+  const act=b.getAttribute("data-act"); const arg=b.getAttribute("data-arg");
+  if(b.disabled) return;
+  panelAction(act,arg);
+});
+
+function renderPanel(){
+  const def = STATIONS[CUR_PANEL]; if(!def) return;
+  document.getElementById("panelTitle").textContent = def.title;
+  document.getElementById("panelWho").textContent = def.who||"";
+  document.getElementById("panelBody").innerHTML = def.body();
+}
+/* row builders */
+function btn(act,arg,label,cost,extra=""){
+  const ok = !cost || canPay(cost);
+  const cs = cost? `<div class="cost">${costStr(cost)}</div>` : "";
+  return `<button class="sm" data-act="${act}" ${arg!=null?`data-arg="${arg}"`:""} ${ok?"":"disabled"}>${label}</button>${cs}${extra}`;
+}
+function row(labHtml, rightHtml){ return `<div class="row"><div class="lab">${labHtml}</div><div class="tools">${rightHtml}</div></div>`; }
+function bar(frac,col){ return `<div class="barwrap"><i style="width:${clamp(frac*100,0,100)}%;background:${col||C.acid}"></i></div>`; }
+
+/* ---- the station definitions ---- */
+const STATIONS = {
+  /* CLOSE handled by panelAction */
+  generator:{ title:"Core Generator", who:"reactor", body(){
+    const cap=genCap(), used=powerUsed();
+    const cost={ cores:1+SAVE.gen.level, alloy:6+SAVE.gen.level*2 };
+    return `<p class="desc">The heart of the Vault. Every factory and tank draws power. Overdraw and everything browns out — production slows for all of them. Feed it cores to raise the ceiling.</p>
+      ${row(`<b>Output</b> <span class="pill ${used>cap?'off':'on'}">${used}/${cap} pwr</span>${bar(used/cap, used>cap?C.alarm:C.acid)}<small>generator level ${SAVE.gen.level}</small>`,"")}
+      ${row(`<b>Upgrade reactor</b><small>+4 power capacity</small>`, btn("genUp",null,"Upgrade",cost))}
+      <p class="note">Tip: a quiet Vault (nothing running) uses no power. Power is only spent by built factories and planted tanks.</p>`;
+  }},
+
+  refinery:{ title:"Scrap Refinery", who:"factory", body(){
+    const f=SAVE.refinery;
+    if(!f.built){
+      return `<p class="desc">Melts cheap Scrap down into useful Alloy automatically, even while you raid. Draws power.</p>
+        ${row(`<b>Build Scrap Refinery</b><small>uses 2 scrap → 1 alloy every ${REFINE_T}s · 3 pwr</small>`, btn("buildRefinery",null,"Build",{scrap:15,alloy:3}))}`;
+    }
+    const upCost={ alloy:14, cores:1 };
+    const canII = SAVE.blueprints.refineryII;
+    return `<p class="desc">Converts Scrap into Alloy around the clock. Keep scrap in the Stash to feed it.</p>
+      ${row(`<b>Refinery Mk${f.level}</b> <span class="pill on">running</span><small>~${(f.level/REFINE_T*brownout()).toFixed(2)} alloy/s · draws ${3*f.level} pwr</small>${bar(SAVE.buf.alloy,C.alloy)}`,"")}
+      ${row(`<b>Upgrade output</b><small>${canII?"faster conversion (needs power!)":"requires Refinery Mk-II blueprint"}</small>`, canII? btn("upRefinery",null,"Upgrade",upCost) : `<span class="pill off">locked</span>`)}
+      <p class="note">Scrap in stash: <b>${fmt(R("scrap"))}</b> · Alloy: <b>${fmt(R("alloy"))}</b></p>`;
+  }},
+
+  ammopress:{ title:"Ammo Press", who:"factory", body(){
+    const f=SAVE.ammopress;
+    if(!f.built){
+      return `<p class="desc">Stamps out fresh rounds from scrapped brass and powder. Slow but steady — never run dry on a raid again.</p>
+        ${row(`<b>Build Ammo Press</b><small>uses 1 scrap → ${AMMO_BATCH} ammo every ${AMMO_T}s · 3 pwr</small>`, btn("buildAmmo",null,"Build",{scrap:12,alloy:2}))}`;
+    }
+    const upCost={ alloy:12, cores:1 };
+    const canII=SAVE.blueprints.ammopressII;
+    return `<p class="desc">Manufactures ammo over time from your scrap reserves.</p>
+      ${row(`<b>Press Mk${f.level}</b> <span class="pill on">running</span><small>~${(f.level*AMMO_BATCH/AMMO_T*brownout()).toFixed(1)} ammo/s · draws ${3*f.level} pwr</small>${bar(SAVE.buf.ammo,C.ammo)}`,"")}
+      ${row(`<b>Upgrade output</b><small>${canII?"faster stamping":"requires Press Mk-II blueprint"}</small>`, canII? btn("upAmmo",null,"Upgrade",upCost) : `<span class="pill off">locked</span>`)}
+      <p class="note">Scrap: <b>${fmt(R("scrap"))}</b> · Ammo: <b>${fmt(R("ammo"))}</b></p>`;
+  }},
+
+  hydro:{ title:"Hydroponics", who:"farm", body(){
+    let h=`<p class="desc">Grow radioactive Fungi and medicinal Herb under the lamps. Planting needs clean Water (hauled from the surface) and Fertilizer. Each lit tank draws power. Harvest feeds the Med-Station and the Botanist.</p>`;
+    for(let i=0;i<SAVE.hydro.tanks;i++){
+      const t=SAVE.tanks[i];
+      if(!t.crop){
+        h+=row(`<b>Tank ${i+1}</b> <span class="pill">empty</span><small>plant a seed</small>`,
+          `${btn("plant",i+":herb","Herb",{water:2,fert:1})}${btn("plant",i+":fungi","Fungi",{water:3,fert:2})}`);
+      } else {
+        const need=GROW_T[t.crop], g=clamp(t.grow/need,0,1), ripe=g>=1;
+        const col=t.crop==="herb"?C.herb:C.fungi;
+        h+=row(`<b>Tank ${i+1}</b> <span class="pill ${ripe?'on':''}">${t.crop}${ripe?" · ripe":""}</span>${bar(g,col)}<small>${ripe?"ready to harvest":Math.ceil(need-t.grow)+"s to ripen"}</small>`,
+          ripe? btn("harvest",i,"Harvest") : `<span class="pill">growing</span>`);
+      }
+    }
+    const tcost={ scrap:10, alloy:3, cores:1 };
+    if(SAVE.hydro.tanks<4) h+=row(`<b>Add a tank</b><small>expand the grow-rack (max 4)</small>`, btn("addTank",null,"Build tank",tcost));
+    h+=`<p class="note">Water: <b>${fmt(R("water"))}</b> · Fert: <b>${fmt(R("fert"))}</b> · Herb: <b>${fmt(R("herb"))}</b> · Fungi: <b>${fmt(R("fungi"))}</b></p>`;
+    return h;
+  }},
+
+  medstation:{ title:"Med-Station", who:"crafting", body(){
+    return `<p class="desc">Refine harvested crops into field medkits. Herb makes a standard kit; adding Fungi makes a potent kit that also cleanses radiation. Meds heal you mid-raid (carried in your kit) or sell well.</p>
+      ${row(`<b>Standard Medkit</b><small>heals 35 in a raid</small>`, btn("craftMed","std","Craft",{herb:2}))}
+      ${row(`<b>Potent Medkit</b><small>heals 60, worth more</small>`, btn("craftMed","pot","Craft",{herb:2,fungi:1}))}
+      <p class="note">You carry <b>${fmt(R("med"))}</b> medkit(s) into your next raid. Herb: <b>${fmt(R("herb"))}</b> · Fungi: <b>${fmt(R("fungi"))}</b></p>`;
+  }},
+
+  workbench:{ title:"Weapon Workbench", who:"crafting", body(){
+    let h=`<p class="desc">Repair and modify your arsenal. Weapons lose Condition each raid; below 40% they jam and hit softer. Upgrades raise damage. Locked weapons need a blueprint from the Scrap Engineer, then assembly here.</p>`;
+    for(const id of ["shotgun","nail","gauss","flamer"]){
+      const w=SAVE.weapons[id]; const meta=WMETA[id];
+      if(!w.own){
+        const bp = SAVE.blueprints[id];
+        h+=row(`<b>${meta.name}</b> <span class="pill off">not built</span><small>${meta.blurb}</small>`,
+          bp? btn("buildWpn",id,"Assemble",meta.build) : `<span class="pill off">needs blueprint</span>`);
+        continue;
+      }
+      const condCol = w.cond>60?C.acid:(w.cond>40?C.haz:C.alarm);
+      h+=row(`<b>${meta.name}</b> <span class="pill on">Mk${w.lvl}</span>${bar(w.cond/100,condCol)}<small>condition ${Math.round(w.cond)}% · dmg x${(1+w.lvl*0.15).toFixed(2)}</small>`,
+        `${btn("repair",id,"Repair",{scrap:Math.max(1,Math.ceil((100-w.cond)/12))})}${btn("upWpn",id,"Upgrade",{alloy:6+w.lvl*4,cores:w.lvl})}`);
+    }
+    return h;
+  }},
+
+  stash:{ title:"Stash", who:"storage", body(){
+    let h=`<p class="desc">Everything you've hauled home, stored safe in the Vault. Factories pull raw materials straight from here.</p><div>`;
+    const order=["scrap","alloy","cores","ammo","credits","water","fert","herb","fungi","med","parts"];
+    for(const k of order){
+      h+=`<div class="row"><div class="lab"><i style="display:inline-block;width:9px;height:9px;background:${RESCOL_safe(k)};margin-right:7px;border-radius:1px"></i><b>${RESNAME[k]}</b></div><div class="tools" style="font-size:15px;color:#fff">${fmt(R(k))}</div></div>`;
+    }
+    h+=`</div><p class="note">Reactor lvl ${SAVE.gen.level} · Refinery ${SAVE.refinery.built?"Mk"+SAVE.refinery.level:"—"} · Press ${SAVE.ammopress.built?"Mk"+SAVE.ammopress.level:"—"} · Tanks ${SAVE.hydro.tanks} · Raids ${SAVE.stats.raids} · Extracts ${SAVE.stats.extracts}</p>`;
+    return h;
+  }},
+
+  smuggler:{ title:"The Smuggler", who:"// trades guns & lead", body(){
+    return `<p class="desc">"You buy, I don't ask where it goes." Quick ammo and a cheap iron, for credits.</p>
+      ${row(`<b>Ammo crate</b><small>+20 rounds</small>`, btn("buy","ammo20","Buy",{credits:10}))}
+      ${row(`<b>Bulk ammo</b><small>+60 rounds</small>`, btn("buy","ammo60","Buy",{credits:26}))}
+      ${row(`<b>Sell scrap</b><small>offload 10 scrap → 8 cr</small>`, btn("sell","scrap10","Sell"))}
+      ${row(`<b>Sell alloy</b><small>offload 5 alloy → 12 cr</small>`, btn("sell","alloy5","Sell"))}
+      <p class="note">Credits: <b>${fmt(R("credits"))}</b></p>`;
+  }},
+
+  engineer:{ title:"Scrap Engineer", who:"// sells blueprints", body(){
+    const bp=SAVE.blueprints;
+    const line=(key,name,blurb,cost)=> row(`<b>${name}</b> ${bp[key]?'<span class="pill on">owned</span>':''}<small>${blurb}</small>`,
+      bp[key]? `<span class="pill on">unlocked</span>` : btn("blueprint",key,"Buy",cost));
+    return `<p class="desc">"Found these in an Ark. The schematics, not the parts — those you scavenge." Blueprints unlock new builds at the Bench and Factories.</p>
+      ${line("gauss","Gauss Rifle BP","electromagnetic sniper — punches machine armor",{cores:3,credits:30})}
+      ${line("flamer","Chem-Flamer BP","short-range cone of burning fuel",{cores:2,credits:24})}
+      ${line("refineryII","Refinery Mk-II BP","upgrade the refinery's throughput",{cores:2,credits:20})}
+      ${line("ammopressII","Press Mk-II BP","upgrade the ammo press throughput",{cores:2,credits:20})}
+      <p class="note">Cores: <b>${fmt(R("cores"))}</b> · Credits: <b>${fmt(R("credits"))}</b></p>`;
+  }},
+
+  botanist:{ title:"The Botanist", who:"// seeds & crops", body(){
+    return `<p class="desc">"The surface is poison. Down here, I make it grow." Buys your harvest, sells seeds and fertilizer.</p>
+      ${row(`<b>Sell Herb</b><small>4 cr each</small>`, btn("sell","herb","Sell all"))}
+      ${row(`<b>Sell Fungi</b><small>11 cr each — she pays a premium</small>`, btn("sell","fungi","Sell all"))}
+      ${row(`<b>Fertilizer ×3</b><small>organic feed for the tanks</small>`, btn("buy","fert3","Buy",{credits:8}))}
+      ${row(`<b>Clean Water ×3</b><small>if the surface was stingy</small>`, btn("buy","water3","Buy",{credits:9}))}
+      <p class="note">Herb: <b>${fmt(R("herb"))}</b> · Fungi: <b>${fmt(R("fungi"))}</b> · Credits: <b>${fmt(R("credits"))}</b></p>`;
+  }},
+
+  dogpen:{ title:"Scrap Dog Pen", who:"companion", body(){
+    if(!SAVE.dog.alive){
+      return `<p class="desc">Your dog's chassis is wrecked. Rebuild it from spare parts and it'll ride along again — fetching loot, barking down Hunters, and boosting the Vault.</p>
+        ${row(`<b>Rebuild Scrap Dog</b><small>back to 100% integrity</small>`, btn("dogRebuild",null,"Rebuild",{parts:3,alloy:4}))}`;
+    }
+    const sel=(b,label,blurb)=> row(`<b>${label}</b><small>${blurb}</small>`,
+      `<button class="sm ${SAVE.dog.buff===b?'on':'alt'}" data-act="dogBuff" data-arg="${b}">${SAVE.dog.buff===b?"active":"select"}</button>`);
+    const icol=SAVE.dog.integrity>60?C.acid:(SAVE.dog.integrity>30?C.haz:C.alarm);
+    return `<p class="desc">A patchwork machine-pet. It takes damage on raids — repair it with parts. Pick the behaviour core that suits your run.</p>
+      ${row(`<b>Integrity</b>${bar(SAVE.dog.integrity/100,icol)}<small>${Math.round(SAVE.dog.integrity)}%</small>`, btn("dogRepair",null,"Repair",{parts:1,scrap:4}))}
+      <p class="note" style="margin:10px 0 6px;color:var(--ink)">Behaviour core:</p>
+      ${sel("craft","Workshop Core","+25% factory & farm speed in the Vault")}
+      ${sel("scout","Scout Core","fetches loot faster &amp; from farther on raids")}
+      ${sel("guard","Guard Core","longer, wider bark — distract more machines")}`;
+  }},
+
+  elevator:{ title:"Surface Elevator", who:"deploy", body(){
+    const ammo=R("ammo"), med=R("med");
+    const armed=[]; for(const id of ["shotgun","nail","gauss","flamer"]){ if(SAVE.weapons[id].own) armed.push(WMETA[id].name); }
+    return `<p class="desc">The cage that hauls you up to the dead world. You'll carry your built weapons, <b>${fmt(ammo)}</b> ammo and <b>${fmt(med)}</b> medkit(s). Loot fills your pack — but only ${SECURE_CAP} items are secure if you flatline up there. Crack an Ark for cores, then hold the EXIT pad to extract.</p>
+      ${row(`<b>Loadout</b><small>${armed.join(" · ")}</small>`,"")}
+      ${row(`<b>Scrap Dog</b><small>${SAVE.dog.alive?("rides along · "+SAVE.dog.buff+" core · "+Math.round(SAVE.dog.integrity)+"% integ"):"wrecked — staying home"}</small>`,"")}
+      <div style="text-align:center;margin-top:12px"><button data-act="deploy">Deploy to the surface</button></div>
+      ${ammo<8?'<p class="note" style="color:var(--alarm)">Low on ammo — build an Ammo Press or buy from the Smuggler first.</p>':''}`;
+  }},
+};
+/* weapon metadata for the bench */
+const WMETA = {
+  shotgun:{ name:"Scrap Shotgun", blurb:"close-range spread", build:{} },
+  nail:   { name:"Nail Gun", blurb:"quiet, rapid, weak", build:{} },
+  gauss:  { name:"Gauss Rifle", blurb:"armor-piercing rail shot, heavy ammo draw", build:{alloy:10,cores:2} },
+  flamer: { name:"Chem-Flamer", blurb:"short cone of burning fuel", build:{alloy:8,cores:1} },
+};
+
+/* ---- panel actions ---- */
+function panelAction(act,arg){
+  switch(act){
+    case "genUp":{ const c={cores:1+SAVE.gen.level,alloy:6+SAVE.gen.level*2}; if(pay(c)){ SAVE.gen.level++; sfx.build(); } else sfx.err(); break; }
+    case "buildRefinery":{ if(pay({scrap:15,alloy:3})){ SAVE.refinery.built=true; sfx.build(); } else sfx.err(); break; }
+    case "upRefinery":{ if(SAVE.blueprints.refineryII && pay({alloy:14,cores:1})){ SAVE.refinery.level++; sfx.build(); } else sfx.err(); break; }
+    case "buildAmmo":{ if(pay({scrap:12,alloy:2})){ SAVE.ammopress.built=true; sfx.build(); } else sfx.err(); break; }
+    case "upAmmo":{ if(SAVE.blueprints.ammopressII && pay({alloy:12,cores:1})){ SAVE.ammopress.level++; sfx.build(); } else sfx.err(); break; }
+    case "addTank":{ if(SAVE.hydro.tanks<4 && pay({scrap:10,alloy:3,cores:1})){ SAVE.hydro.tanks++; SAVE.tanks.push({crop:null,grow:0}); sfx.build(); } else sfx.err(); break; }
+    case "plant":{ const [i,crop]=arg.split(":"); const t=SAVE.tanks[+i];
+      const cost = crop==="herb"?{water:2,fert:1}:{water:3,fert:2};
+      if(t&&!t.crop&&pay(cost)){ t.crop=crop; t.grow=0; sfx.ui(); } else sfx.err(); break; }
+    case "harvest":{ const t=SAVE.tanks[+arg];
+      if(t&&t.crop&&t.grow>=GROW_T[t.crop]){ const yield_=t.crop==="herb"?3:2; addRes(t.crop,yield_); t.crop=null; t.grow=0; sfx.pick(); } else sfx.err(); break; }
+    case "craftMed":{ if(arg==="std"){ if(pay({herb:2})){ addRes("med",1); sfx.build(); } else sfx.err(); }
+      else { if(pay({herb:2,fungi:1})){ addRes("med",1); SAVE.potentMed=(SAVE.potentMed||0)+1; sfx.build(); } else sfx.err(); } break; }
+    case "repair":{ const w=SAVE.weapons[arg]; const c={scrap:Math.max(1,Math.ceil((100-w.cond)/12))};
+      if(w.cond<100 && pay(c)){ w.cond=100; sfx.build(); } else sfx.err(); break; }
+    case "upWpn":{ const w=SAVE.weapons[arg]; const c={alloy:6+w.lvl*4,cores:w.lvl};
+      if(pay(c)){ w.lvl++; sfx.build(); } else sfx.err(); break; }
+    case "buildWpn":{ const w=SAVE.weapons[arg]; if(SAVE.blueprints[arg] && pay(WMETA[arg].build)){ w.own=true; w.cond=100; sfx.build(); } else sfx.err(); break; }
+    case "blueprint":{ const costs={gauss:{cores:3,credits:30},flamer:{cores:2,credits:24},refineryII:{cores:2,credits:20},ammopressII:{cores:2,credits:20}};
+      if(!SAVE.blueprints[arg] && pay(costs[arg])){ SAVE.blueprints[arg]=true; sfx.buy(); } else sfx.err(); break; }
+    case "buy":{ doBuy(arg); break; }
+    case "sell":{ doSell(arg); break; }
+    case "dogRebuild":{ if(pay({parts:3,alloy:4})){ SAVE.dog.alive=true; SAVE.dog.integrity=100; sfx.build(); } else sfx.err(); break; }
+    case "dogRepair":{ if(SAVE.dog.integrity<100 && pay({parts:1,scrap:4})){ SAVE.dog.integrity=100; sfx.build(); } else sfx.err(); break; }
+    case "dogBuff":{ SAVE.dog.buff=arg; sfx.ui(); break; }
+    case "deploy":{ startRaid(); return; }   // leaves the vault entirely
+  }
+  save(); rerender();
+}
+function doBuy(arg){
+  const tab={ ammo20:[{credits:10},()=>addRes("ammo",20)], ammo60:[{credits:26},()=>addRes("ammo",60)],
+    fert3:[{credits:8},()=>addRes("fert",3)], water3:[{credits:9},()=>addRes("water",3)] };
+  const e=tab[arg]; if(e&&pay(e[0])){ e[1](); sfx.buy(); } else sfx.err();
+}
+function doSell(arg){
+  if(arg==="scrap10"){ if(R("scrap")>=10){ addRes("scrap",-10); addRes("credits",8); sfx.buy(); } else sfx.err(); }
+  else if(arg==="alloy5"){ if(R("alloy")>=5){ addRes("alloy",-5); addRes("credits",12); sfx.buy(); } else sfx.err(); }
+  else if(arg==="herb"){ const n=R("herb"); if(n>0){ addRes("herb",-n); addRes("credits",n*4); sfx.buy(); } else sfx.err(); }
+  else if(arg==="fungi"){ const n=R("fungi"); if(n>0){ addRes("fungi",-n); addRes("credits",n*11); sfx.buy(); } else sfx.err(); }
+}
+
+/* ====================================================================
+   THE RAID  (surface loop) — ported & extended from the prototype
+   ==================================================================== */
+const WORLD_W = 1024, WORLD_H = 640;
+const G = {
+  state:"play", t:0, shake:0, cam:{x:0,y:0},
+  player:null, dog:null, ark:null, pad:null,
+  walls:[], enemies:[], bullets:[], ebullets:[], loots:[], parts:[], pops:[],
+  extracting:false, alarm:25, waveT:0, droneT:0,
+  picked:{scrap:0,alloy:0,comp:0,water:0}, startAmmo:0, shotsFired:{},
+  hack:null,
+};
+/* raid weapon stats; dmg scaled by weapon level at deploy */
+const WPN = {
+  shotgun:{cost:2,cd:0.55,n:6,spread:0.30,spd:300,dmg:9,life:0.42,loud:true,key:"shotgun"},
+  nail:{cost:1,cd:0.11,n:1,spread:0.04,spd:470,dmg:7,life:0.7,loud:false,key:"nail"},
+  gauss:{cost:4,cd:0.95,n:1,spread:0.0,spd:720,dmg:42,life:0.9,loud:true,key:"gauss",pierce:true},
+  flamer:{cost:1,cd:0.05,n:2,spread:0.34,spd:190,dmg:4,life:0.22,loud:false,key:"flamer",fire:true},
+};
+
+function onRaidKey(code){
+  if(G.state==="play"){
+    if(code==="Digit1") selWeapon("shotgun");
+    if(code==="Digit2") selWeapon("nail");
+    if(code==="Digit3") selWeapon("gauss");
+    if(code==="Digit4") selWeapon("flamer");
+    if(code==="KeyE") tryInteract();
+    if(code==="KeyF") dogFetch();
+    if(code==="KeyQ") dogBark();
+  } else if(G.state==="hack"){
+    if(code==="Space") hackLock();
+    if(code==="Escape") G.state="play";
+  }
+}
+function selWeapon(id){ if(SAVE.weapons[id] && SAVE.weapons[id].own){ G.player.weapon=id; sfx.ui(); } }
+
+function startRaid(){
+  closePanel();
+  setScene("raid");
+  document.getElementById("panel").classList.add("hide");
+  SAVE.stats.raids++;
+  buildRaid();
+  G.state="play";
+  sfx.alarm();
+}
+function weaponDmgMul(id){ return 1 + (SAVE.weapons[id].lvl*0.15); }
+function weaponCondPenalty(id){ const c=SAVE.weapons[id].cond; return c>=40?1:(0.55+0.45*(c/40)); }
+
+function buildRaid(){
+  G.t=0; G.shake=0; G.extracting=false; G.alarm=25; G.waveT=0; G.droneT=0;
+  G.bullets=[]; G.ebullets=[]; G.parts=[]; G.pops=[]; G.enemies=[]; G.loots=[]; G.hack=null;
+  G.picked={scrap:0,alloy:0,comp:0,water:0}; G.shotsFired={};
+
+  G.walls=[
+    {x:0,y:0,w:WORLD_W,h:16},{x:0,y:WORLD_H-16,w:WORLD_W,h:16},
+    {x:0,y:0,w:16,h:WORLD_H},{x:WORLD_W-16,y:0,w:16,h:WORLD_H},
+    {x:180,y:120,w:96,h:26},{x:440,y:96,w:26,h:120},
+    {x:650,y:150,w:120,h:26},{x:850,y:110,w:26,h:150},
+    {x:220,y:300,w:26,h:140},{x:360,y:380,w:140,h:26},
+    {x:600,y:360,w:26,h:150},{x:760,y:440,w:150,h:26},
+    {x:300,y:500,w:120,h:26},{x:520,y:520,w:26,h:96},
+    {x:130,y:430,w:90,h:26},
+  ];
+  G.ark={x:720,y:300,w:42,h:34,open:false};
+  G.walls.push({x:G.ark.x,y:G.ark.y,w:G.ark.w,h:G.ark.h,ark:true});
+  G.pad={x:60,y:540,w:44,h:44};
+
+  // player from SAVE loadout
+  const firstWpn = SAVE.weapons.shotgun.own?"shotgun":(SAVE.weapons.nail.own?"nail":"gauss");
+  G.startAmmo = R("ammo");
+  G.player={x:90,y:90,hw:5,hh:6,hp:120,maxhp:120,weapon:firstWpn,ammo:G.startAmmo,fire:0,face:0,hurt:0,kx:0,ky:0,meds:R("med")};
+  G.dog = SAVE.dog.alive ? {x:70,y:100,hw:4,hh:3,state:"follow",tx:0,ty:0,carry:null,fcd:0,bcd:0,present:true}
+                         : {present:false,x:-99,y:-99,bcd:0,state:"home"};
+
+  const L=(x,y,t)=>G.loots.push({x,y,type:t,bob:rnd(0,6.28)});
+  L(250,170,"scrap"); L(520,210,"scrap"); L(870,260,"scrap"); L(330,450,"scrap");
+  L(660,430,"alloy"); L(910,490,"alloy");
+  L(210,540,"ammo"); L(820,150,"ammo");
+  L(470,330,"med"); L(560,470,"water"); L(300,160,"water");
+
+  spawnHunter(560,150,[[500,140],[880,170]]);
+  spawnHunter(420,470,[[360,470],[640,520]]);
+  spawnDrone(700,520); spawnDrone(300,200);
+  for(let i=0;i<5;i++) spawnTick(rnd(400,900),rnd(150,520));
+  G.cam.x=clamp(G.player.x-BASE_W/2,0,WORLD_W-BASE_W);
+  G.cam.y=clamp(G.player.y-BASE_H/2,0,WORLD_H-BASE_H);
+}
+function spawnTick(x,y){ if(G.enemies.length>26)return; G.enemies.push({type:"tick",x,y,hw:4,hh:4,hp:8,fuse:-1,distract:0}); }
+function spawnHunter(x,y,patrol){ G.enemies.push({type:"hunter",x,y,hw:7,hh:7,hp:60,face:0,seen:false,shoot:0,patrol,pi:0,distract:0,hitcd:0}); }
+function spawnDrone(x,y){ G.enemies.push({type:"drone",x,y,hw:5,hh:5,hp:18,shoot:0,wx:x,wy:y,wt:0,distract:0}); }
+
+function worldMouse(){ return {x:mouse.x+G.cam.x,y:mouse.y+G.cam.y}; }
+function moveEntity(e,dx,dy,solid=true){
+  e.x+=dx;
+  if(solid){ const a=aabb(e); for(const w of G.walls){ if(overlapR(a,w)){ if(dx>0)e.x=w.x-e.hw; else if(dx<0)e.x=w.x+w.w+e.hw; const aa=aabb(e); a.x=aa.x; } } }
+  e.y+=dy;
+  if(solid){ const a=aabb(e); for(const w of G.walls){ if(overlapR(a,w)){ if(dy>0)e.y=w.y-e.hh; else if(dy<0)e.y=w.y+w.h+e.hh; const aa=aabb(e); a.y=aa.y; } } }
+  e.x=clamp(e.x,e.hw,WORLD_W-e.hw); e.y=clamp(e.y,e.hh,WORLD_H-e.hh);
+}
+function pointInWalls(x,y){ for(const w of G.walls){ if(x>=w.x&&x<=w.x+w.w&&y>=w.y&&y<=w.y+w.h)return true; } return false; }
+function hasLoS(ax,ay,bx,by){ const steps=Math.ceil(dist(ax,ay,bx,by)/8); for(let i=1;i<steps;i++){ const t=i/steps; if(pointInWalls(ax+(bx-ax)*t,ay+(by-ay)*t))return false; } return true; }
+function part(x,y,color,n,spd,life){ for(let i=0;i<n;i++){ const a=rnd(0,Math.PI*2),s=rnd(spd*0.3,spd); G.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rnd(life*0.5,life),max:life,c:color,sz:rnd(1,2.4)}); } }
+function popup(x,y,text,color){ G.pops.push({x,y,text,c:color,life:1.0}); }
+
+function shoot(){
+  const p=G.player, w=WPN[p.weapon];
+  if(p.fire>0||p.ammo<w.cost){ if(p.ammo<w.cost&&p.fire<=0){ p.fire=0.25; } return; }
+  p.fire=w.cd; p.ammo-=w.cost;
+  G.shotsFired[p.weapon]=(G.shotsFired[p.weapon]||0)+1;
+  const base=angTo(p.x,p.y,worldMouse().x,worldMouse().y);
+  const dmg=w.dmg*weaponDmgMul(p.weapon)*weaponCondPenalty(p.weapon);
+  for(let i=0;i<w.n;i++){
+    const a=base+rnd(-w.spread,w.spread);
+    G.bullets.push({x:p.x+Math.cos(a)*7,y:p.y+Math.sin(a)*7,vx:Math.cos(a)*w.spd,vy:Math.sin(a)*w.spd,life:w.life,dmg,pierce:w.pierce,fire:w.fire,hits:[]});
+  }
+  G.shake=Math.min(G.shake+(w.loud?3.5:1),7);
+  if(p.weapon==="gauss")sfx.gauss(); else if(p.weapon==="flamer")sfx.flame(); else if(w.loud)sfx.shot(); else sfx.nail();
+  if(w.loud){ for(const e of G.enemies){ if(e.type==="hunter"&&!e.seen&&dist(e.x,e.y,p.x,p.y)<150) e.seen=true; } }
+}
+
+/* ark splice mini-game */
+function tryInteract(){
+  const p=G.player,a=G.ark;
+  if(dist(p.x,p.y,a.x+a.w/2,a.y+a.h/2)<42 && !a.open){
+    G.state="hack"; G.hack={cursor:0,dir:1,speed:0.85,zone:rnd(0.1,0.65),zw:0.18,done:0,need:3,fault:0};
+  }
+}
+function hackLock(){
+  const h=G.hack; if(!h)return;
+  if(h.cursor>=h.zone&&h.cursor<=h.zone+h.zw){ h.done++; sfx.pick();
+    if(h.done>=h.need){ openArk(); return; } h.zone=rnd(0.08,0.7); h.speed+=0.18;
+  } else { h.fault=0.4; sfx.hurt(); }
+}
+function openArk(){
+  const a=G.ark; a.open=true; G.state="play"; G.hack=null;
+  G.loots.push({x:a.x-14,y:a.y+a.h/2,type:"comp",bob:0});
+  G.loots.push({x:a.x+a.w+14,y:a.y+a.h/2,type:"comp",bob:1.5});
+  G.loots.push({x:a.x+a.w/2,y:a.y-14,type:"parts",bob:0.7});
+  popup(a.x+a.w/2,a.y-6,"ARK BREACHED",C.comp);
+  spawnTick(a.x-30,a.y); spawnTick(a.x+a.w+30,a.y);
+  spawnHunter(a.x+a.w/2,a.y-40,[[a.x,a.y-40],[a.x+a.w,a.y+a.h+40]]);
+  G.shake=6; sfx.boom();
+}
+
+/* dog */
+function dogBuffScout(){ return SAVE.dog.buff==="scout"; }
+function dogFetch(){
+  const d=G.dog; if(!d.present||d.fcd>0||d.carry||d.state==="fetch"||d.state==="return")return;
+  let best=null,bd=1e9; const reach=dogBuffScout()?1e9:520;
+  for(const l of G.loots){ const dd=dist(d.x,d.y,l.x,l.y); if(dd<bd&&dd<reach){bd=dd;best=l;} }
+  if(best){ d.state="fetch"; d.target=best; d.fcd=dogBuffScout()?0.6:1.0; sfx.bark(); }
+}
+function dogBark(){
+  const d=G.dog; if(!d.present||d.bcd>0)return;
+  const guard=SAVE.dog.buff==="guard";
+  d.bcd=guard?6:8; sfx.bark(); part(d.x,d.y-4,C.dogEye,8,60,0.4);
+  const range=guard?230:170, dur=guard?4.4:3.2;
+  for(const e of G.enemies){ if(dist(e.x,e.y,d.x,d.y)<range){ e.distract=dur; if(e.type==="hunter")e.seen=false; } }
+}
+function collect(l){
+  if(l.type==="ammo"){ G.player.ammo+=14; popup(l.x,l.y,"+14 ammo",C.ammo); }
+  else if(l.type==="med"){ G.player.hp=Math.min(G.player.maxhp,G.player.hp+35); popup(l.x,l.y,"+35 hp",C.med); }
+  else if(l.type==="comp"){ G.picked.comp++; popup(l.x,l.y,"+core",C.comp); }
+  else if(l.type==="parts"){ G.picked.parts=(G.picked.parts||0)+1; popup(l.x,l.y,"+parts","#b08a5a"); }
+  else { G.picked[l.type]=(G.picked[l.type]||0)+1; popup(l.x,l.y,"+"+l.type, l.type==="water"?C.water:C.ink); }
+  sfx.pick(); part(l.x,l.y,C.haz,6,50,0.4);
+}
+
+function updateRaid(dt){
+  G.t+=dt; if(G.shake>0)G.shake=Math.max(0,G.shake-dt*14);
+  if(G.state==="hack"){ const h=G.hack; h.cursor+=h.dir*h.speed*dt;
+    if(h.cursor>1){h.cursor=1;h.dir=-1;} if(h.cursor<0){h.cursor=0;h.dir=1;} if(h.fault>0)h.fault-=dt; return; }
+  if(G.state!=="play") return;
+
+  const p=G.player;
+  let mx=0,my=0;
+  if(keys.KeyW||keys.ArrowUp)my-=1; if(keys.KeyS||keys.ArrowDown)my+=1;
+  if(keys.KeyA||keys.ArrowLeft)mx-=1; if(keys.KeyD||keys.ArrowRight)mx+=1;
+  if(mx||my){ const m=Math.hypot(mx,my); mx/=m; my/=m; }
+  const spd=95;
+  moveEntity(p,(mx*spd+p.kx)*dt,(my*spd+p.ky)*dt);
+  p.kx*=Math.pow(0.001,dt); p.ky*=Math.pow(0.001,dt);
+  p.face=angTo(p.x,p.y,worldMouse().x,worldMouse().y);
+  if(p.fire>0)p.fire-=dt; if(p.hurt>0)p.hurt-=dt;
+  if(mouse.down) shoot();
+  // emergency medkit on low hp (auto-use, like the prototype's pickups but from your kit)
+  if(keys.KeyR && p.meds>0 && p.hp<p.maxhp){ p.meds--; p.hp=Math.min(p.maxhp,p.hp+35); popup(p.x,p.y-8,"+35 hp",C.med); sfx.pick(); keys.KeyR=false; }
+
+  for(let i=G.loots.length-1;i>=0;i--){ const l=G.loots[i]; l.bob+=dt*3;
+    if(dist(p.x,p.y,l.x,l.y)<10){ collect(l); G.loots.splice(i,1); } }
+
+  if(!G.extracting && overlapR(aabb(p),G.pad)) startExtraction();
+  if(G.extracting){
+    G.alarm-=dt; G.waveT-=dt; G.droneT-=dt;
+    if(G.waveT<=0){ G.waveT=2.1; for(let i=0;i<2;i++){ const ed=edgeSpawn(); spawnTick(ed.x,ed.y); } }
+    if(G.droneT<=0){ G.droneT=6; const ed=edgeSpawn(); spawnDrone(ed.x,ed.y); }
+    if(Math.floor(G.alarm*2)%4===0&&Math.random()<0.06) sfx.alarm();
+    if(G.alarm<=0){ endRaid(true); return; }
+  }
+
+  if(G.dog.present) updateDog(dt);
+  for(let i=G.enemies.length-1;i>=0;i--) updateEnemy(G.enemies[i],dt,i);
+
+  for(let i=G.bullets.length-1;i>=0;i--){ const b=G.bullets[i];
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+    if(b.life<=0||pointInWalls(b.x,b.y)){ if(pointInWalls(b.x,b.y))part(b.x,b.y,b.fire?C.fire:C.bullet,3,40,0.2); G.bullets.splice(i,1); continue; }
+    let removed=false;
+    for(const e of G.enemies){ if(b.hits&&b.hits.includes(e))continue; if(dist(b.x,b.y,e.x,e.y)<e.hw+2){
+      damage(e,b.dmg); part(b.x,b.y,b.fire?C.fire:C.bullet,3,50,0.2);
+      if(b.pierce){ b.hits.push(e); } else { removed=true; break; } } }
+    if(removed) G.bullets.splice(i,1);
+  }
+  for(let i=G.ebullets.length-1;i>=0;i--){ const b=G.ebullets[i];
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+    if(b.life<=0||pointInWalls(b.x,b.y)){ G.ebullets.splice(i,1); continue; }
+    if(dist(b.x,b.y,p.x,p.y)<7){ hurtPlayer(b.dmg); part(b.x,b.y,C.ebullet,4,50,0.2); G.ebullets.splice(i,1); } }
+
+  for(let i=G.parts.length-1;i>=0;i--){ const q=G.parts[i]; q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=0.92;q.vy*=0.92;q.life-=dt; if(q.life<=0)G.parts.splice(i,1); }
+  for(let i=G.pops.length-1;i>=0;i--){ const q=G.pops[i]; q.y-=12*dt; q.life-=dt; if(q.life<=0)G.pops.splice(i,1); }
+
+  if(p.hp<=0){ endRaid(false); return; }
+
+  const tx=clamp(p.x-BASE_W/2,0,WORLD_W-BASE_W), ty=clamp(p.y-BASE_H/2,0,WORLD_H-BASE_H);
+  G.cam.x+=(tx-G.cam.x)*Math.min(1,dt*8); G.cam.y+=(ty-G.cam.y)*Math.min(1,dt*8);
+}
+function startExtraction(){ G.extracting=true; G.alarm=25; G.waveT=0.3; G.droneT=4; G.shake=6; sfx.alarm();
+  const ed=edgeSpawn(); spawnHunter(ed.x,ed.y,[[ed.x,ed.y],[G.player.x,G.player.y]]); }
+function edgeSpawn(){ const s=Math.floor(rnd(0,4)); if(s===0)return{x:rnd(30,WORLD_W-30),y:30}; if(s===1)return{x:rnd(30,WORLD_W-30),y:WORLD_H-30}; if(s===2)return{x:30,y:rnd(30,WORLD_H-30)}; return{x:WORLD_W-30,y:rnd(30,WORLD_H-30)}; }
+
+function updateDog(dt){
+  const d=G.dog,p=G.player; if(d.fcd>0)d.fcd-=dt; if(d.bcd>0)d.bcd-=dt;
+  let tx,ty,sp=110;
+  if(d.state==="fetch"&&d.target){
+    if(!G.loots.includes(d.target)){ d.state="return"; }
+    else { tx=d.target.x; ty=d.target.y; sp=dogBuffScout()?180:150;
+      if(dist(d.x,d.y,tx,ty)<8){ const l=d.target; const idx=G.loots.indexOf(l); if(idx>=0)G.loots.splice(idx,1); d.carry=l.type; d.target=null; d.state="return"; sfx.pick(); } }
+  }
+  if(d.state==="return"){ tx=p.x-10; ty=p.y+8; sp=140;
+    if(dist(d.x,d.y,tx,ty)<12){ if(d.carry){ collect({x:d.x,y:d.y,type:d.carry}); d.carry=null; } d.state="follow"; } }
+  if(d.state==="follow"){ tx=p.x-12; ty=p.y+10; sp=110; if(dist(d.x,d.y,tx,ty)<14){ tx=d.x; ty=d.y; } }
+  const a=angTo(d.x,d.y,tx,ty), dd=dist(d.x,d.y,tx,ty);
+  if(dd>4) moveEntity(d,Math.cos(a)*sp*dt,Math.sin(a)*sp*dt);
+}
+function updateEnemy(e,dt,i){
+  const p=G.player;
+  if(e.distract>0)e.distract-=dt;
+  if(e.type==="tick"){
+    if(e.fuse>0){ e.fuse-=dt; if(e.fuse<=0){ explodeTick(e,i); return; } return; }
+    const tgt=(e.distract>0&&G.dog.present)?G.dog:p;
+    const a=angTo(e.x,e.y,tgt.x,tgt.y); moveEntity(e,Math.cos(a)*100*dt,Math.sin(a)*100*dt);
+    if(dist(e.x,e.y,p.x,p.y)<10) e.fuse=0.35;
+  } else if(e.type==="hunter"){
+    if(e.shoot>0)e.shoot-=dt; if(e.hitcd>0)e.hitcd-=dt;
+    const see=e.distract<=0&&dist(e.x,e.y,p.x,p.y)<210&&angDiff(e.face,angTo(e.x,e.y,p.x,p.y))<0.6&&hasLoS(e.x,e.y,p.x,p.y);
+    if(see)e.seen=true;
+    if(e.seen&&e.distract<=0){
+      const a=angTo(e.x,e.y,p.x,p.y); e.face+=Math.atan2(Math.sin(a-e.face),Math.cos(a-e.face))*Math.min(1,dt*8);
+      const dd=dist(e.x,e.y,p.x,p.y);
+      if(dd>30) moveEntity(e,Math.cos(a)*70*dt,Math.sin(a)*70*dt);
+      else if(e.hitcd<=0){ hurtPlayer(12); p.kx=Math.cos(a)*160; p.ky=Math.sin(a)*160; e.hitcd=0.8; }
+      if(dd<190&&e.shoot<=0&&hasLoS(e.x,e.y,p.x,p.y)){ fireEnemy(e,p,220,10); e.shoot=1.1; }
+      if(!see&&Math.random()<0.004) e.seen=false;
+    } else {
+      const tp=e.patrol[e.pi]; const a=angTo(e.x,e.y,tp[0],tp[1]);
+      e.face+=Math.atan2(Math.sin(a-e.face),Math.cos(a-e.face))*Math.min(1,dt*4);
+      moveEntity(e,Math.cos(a)*35*dt,Math.sin(a)*35*dt);
+      if(dist(e.x,e.y,tp[0],tp[1])<14) e.pi=(e.pi+1)%e.patrol.length;
+    }
+  } else if(e.type==="drone"){
+    if(e.shoot>0)e.shoot-=dt; e.wt-=dt;
+    if(e.distract>0&&G.dog.present){ const a=angTo(e.x,e.y,G.dog.x,G.dog.y); moveEntity(e,Math.cos(a)*55*dt,Math.sin(a)*55*dt,false); return; }
+    if(e.wt<=0){ e.wx=clamp(p.x+rnd(-120,120),20,WORLD_W-20); e.wy=clamp(p.y+rnd(-120,120),20,WORLD_H-20); e.wt=rnd(1.5,3); }
+    const a=angTo(e.x,e.y,e.wx,e.wy); moveEntity(e,Math.cos(a)*55*dt,Math.sin(a)*55*dt,false);
+    if(dist(e.x,e.y,p.x,p.y)<220&&e.shoot<=0){ fireEnemy(e,p,200,7); e.shoot=1.4; }
+  }
+}
+function fireEnemy(e,p,spd,dmg){ const a=angTo(e.x,e.y,p.x,p.y); G.ebullets.push({x:e.x,y:e.y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,life:1.4,dmg}); }
+function explodeTick(e,i){ part(e.x,e.y,C.tick,16,120,0.5); part(e.x,e.y,C.haz,8,90,0.4); G.shake=Math.min(G.shake+5,9); sfx.boom();
+  if(dist(e.x,e.y,G.player.x,G.player.y)<24){ const dd=dist(e.x,e.y,G.player.x,G.player.y); hurtPlayer(Math.round(28*(1-dd/24))); }
+  const idx=G.enemies.indexOf(e); if(idx>=0)G.enemies.splice(idx,1); }
+function damage(e,d){ e.hp-=d; if(e.hp<=0){ const idx=G.enemies.indexOf(e); if(idx>=0){ if(e.type==="tick"){ explodeTick(e,idx); } else { part(e.x,e.y,e.type==="drone"?C.drone:C.hunter,12,90,0.5); G.enemies.splice(idx,1);
+  // hunters sometimes drop parts/scrap
+  if(e.type==="hunter"&&Math.random()<0.5) G.loots.push({x:e.x,y:e.y,type:Math.random()<0.5?"parts":"scrap",bob:0});
+} } } }
+function hurtPlayer(d){ const p=G.player; if(p.hurt>0.0&&p.hurt>0.35)return; p.hp-=d; p.hurt=0.5; G.shake=Math.min(G.shake+3,8); sfx.hurt();
+  if(G.dog.present&&Math.random()<0.25){ SAVE.dog.integrity=Math.max(0,SAVE.dog.integrity-1); } }
+
+/* ---- end of raid: bank loot into SAVE, return to vault ---- */
+function endRaid(extracted){
+  // weapon condition loss from usage
+  for(const id in G.shotsFired){ const w=SAVE.weapons[id]; if(w){ w.cond=Math.max(0, w.cond - Math.min(45, G.shotsFired[id]*0.4 + 6)); } }
+  // ammo + meds spent
+  SAVE.res.ammo = Math.max(0, Math.round(G.player.ammo));
+  SAVE.res.med  = Math.max(0, G.player.meds);
+  // dog integrity hit for the outing
+  if(G.dog.present){ SAVE.dog.integrity=Math.max(0,SAVE.dog.integrity-8); if(SAVE.dog.integrity<=0){ SAVE.dog.alive=false; SAVE.dog.integrity=0; } }
+
+  const haul={scrap:G.picked.scrap||0, alloy:G.picked.alloy||0, cores:G.picked.comp||0,
+              water:G.picked.water||0, parts:G.picked.parts||0};
+  const totalItems = haul.scrap+haul.alloy+haul.cores+haul.water+haul.parts;
+  let kept=haul, lost=0;
+  if(!extracted){
+    // only SECURE_CAP items survive; prioritise cores > parts > alloy > water > scrap
+    const order=["cores","parts","alloy","water","scrap"]; let cap=SECURE_CAP; kept={scrap:0,alloy:0,cores:0,water:0,parts:0};
+    for(const k of order){ const take=Math.min(cap,haul[k]); kept[k]=take; cap-=take; }
+    lost = totalItems - (kept.scrap+kept.alloy+kept.cores+kept.water+kept.parts);
+    SAVE.stats.deaths++;
+  } else { SAVE.stats.extracts++; }
+  for(const k in kept) addRes(k, kept[k]);
+  SAVE.stats.coresHauled += kept.cores;
+  SAVE.lastTick=Date.now(); save();
+
+  showRaidEnd(extracted, haul, kept, lost);
+  G.state = extracted?"win":"over";
+}
+function showRaidEnd(extracted, haul, kept, lost){
+  const el=document.getElementById("endScreen"); const inner=document.getElementById("endInner");
+  const rows = (obj)=>["scrap","alloy","cores","water","parts"].filter(k=>obj[k]>0)
+      .map(k=>`<span>${RESNAME[k]} <b>${obj[k]}</b></span>`).join("") || "<span>— nothing —</span>";
+  if(extracted){
+    inner.innerHTML = `<div class="win"><h2>Extracted</h2>
+      <p>The elevator hauled you back to the Vault. Everything in your pack made it home.</p>
+      <div class="res">${rows(haul)}</div>
+      <button data-end="vault">Return to the Vault</button></div>`;
+  } else {
+    inner.innerHTML = `<div class="dead"><h2>Flatlined</h2>
+      <p>The machines tore through your gear. Only your secure container survived${SAVE.dog.alive?"":" — and your dog didn't"}.</p>
+      <div class="res">${rows(kept)}${lost>0?`<span class="lost">Lost ${lost} to the machines</span>`:""}</div>
+      <button data-end="vault">Crawl back to the Vault</button></div>`;
+  }
+  el.classList.remove("hide");
+  inner.querySelector("[data-end]").onclick=()=>{ el.classList.add("hide"); enterVault(); };
+}
+
+/* ---- raid drawing ---- */
+function drawRaid(){
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,BASE_W,BASE_H);
+  const sh=G.shake>0?{x:rnd(-G.shake,G.shake),y:rnd(-G.shake,G.shake)}:{x:0,y:0};
+  ctx.save(); ctx.translate(-Math.round(G.cam.x)+sh.x,-Math.round(G.cam.y)+sh.y);
+  drawGround(); drawPad(); drawArk();
+  for(const l of G.loots) drawLoot(l);
+  for(const q of G.parts){ ctx.globalAlpha=clamp(q.life/q.max,0,1); px(q.x,q.y,q.sz,q.sz,q.c); } ctx.globalAlpha=1;
+  for(const e of G.enemies) drawEnemy(e);
+  if(G.dog.present) drawDog(G.dog);
+  drawPlayer(G.player);
+  for(const b of G.bullets){ px(b.x-1,b.y-1,2,2, b.fire?C.fire:(b.pierce?C.gauss:C.bullet)); if(b.pierce)px(b.x-2,b.y-2,4,4,"rgba(159,224,255,0.3)"); }
+  for(const b of G.ebullets) px(b.x-1,b.y-1,3,3,C.ebullet);
+  ctx.font="6px monospace"; ctx.textAlign="center";
+  for(const q of G.pops){ ctx.globalAlpha=clamp(q.life,0,1); ctx.fillStyle=q.c; ctx.fillText(q.text,q.x,q.y); } ctx.globalAlpha=1;
+  ctx.restore();
+  drawVignette();
+  if(G.extracting) drawAlarmTint();
+  drawHUD();
+  if(G.state==="hack") drawHack();
+}
+function drawGround(){
+  px(0,0,WORLD_W,WORLD_H,C.ground);
+  for(let y=0;y<WORLD_H;y+=32){ for(let x=0;x<WORLD_W;x+=32){
+    const s=((x*7+y*13)%37); if(s<6) px(x+(s%4)*4,y+(s%5)*3,10,8,C.grime);
+    else if(s<12) px(x+12,y+10,6,6,C.ground2);
+  }}
+  for(const w of G.walls){ if(w.ark)continue;
+    px(w.x,w.y,w.w,w.h,C.wallShade); px(w.x,w.y,w.w,Math.min(4,w.h),C.wallTop); px(w.x,w.y,Math.min(4,w.w),w.h,C.wall);
+    if(w.w>30&&w.h>20){ px(w.x+w.w*0.3,w.y+4,3,w.h-6,C.rust); px(w.x+w.w*0.7,w.y+4,2,w.h-8,C.rust); }
+  }
+}
+function drawPad(){
+  const p=G.pad; const active=G.extracting; const pulse=active?(Math.sin(G.t*8)*0.5+0.5):0.3;
+  px(p.x-2,p.y-2,p.w+4,p.h+4,"#0d0f10"); px(p.x,p.y,p.w,p.h,"#1c1f21");
+  for(let i=0;i<p.w;i+=8){ px(p.x+i,p.y,4,p.h, i/8%2?(active?C.alarm:"#2a2d30"):C.haz); }
+  ctx.globalAlpha=0.15+pulse*0.45; px(p.x,p.y,p.w,p.h, active?C.alarm:C.haz); ctx.globalAlpha=1;
+  ctx.fillStyle=active?C.alarm:C.haz; ctx.font="5px monospace"; ctx.textAlign="center";
+  ctx.fillText(active?"HOLD":"EXIT", p.x+p.w/2, p.y-4);
+}
+function drawArk(){
+  const a=G.ark;
+  px(a.x-2,a.y+2,a.w+4,a.h,"#0c0e0f"); px(a.x,a.y,a.w,a.h, a.open?"#2b332f":"#2f3a3a"); px(a.x,a.y,a.w,4,"#46555a");
+  for(let i=6;i<a.w;i+=10){ px(a.x+i,a.y+6,2,2,"#1a1f20"); px(a.x+i,a.y+a.h-6,2,2,"#1a1f20"); }
+  const lit=a.open?C.acid:(Math.sin(G.t*4)>0?C.alarm:"#3a1010"); px(a.x+a.w/2-2,a.y+a.h/2-2,4,4,lit);
+  if(!a.open&&dist(G.player.x,G.player.y,a.x+a.w/2,a.y+a.h/2)<42){ ctx.fillStyle=C.haz; ctx.font="5px monospace"; ctx.textAlign="center"; ctx.fillText("[E] SPLICE",a.x+a.w/2,a.y-4); }
+}
+function drawLoot(l){
+  const yo=Math.sin(l.bob)*1.2; const y=l.y+yo;
+  px(l.x-3,l.y+3,6,2,"#0a0c0d");
+  let c=C.scrap,hi="#e0a060";
+  if(l.type==="alloy"){c=C.alloy;hi="#cfd4d8";} else if(l.type==="comp"){c=C.comp;hi="#aef0e6";}
+  else if(l.type==="ammo"){c=C.ammo;hi="#fff0b0";} else if(l.type==="med"){c=C.med;hi="#ffaeb8";}
+  else if(l.type==="water"){c=C.water;hi="#9fd6ef";} else if(l.type==="parts"){c="#b08a5a";hi="#e0c090";}
+  px(l.x-3,y-3,6,6,c); px(l.x-3,y-3,6,2,hi);
+  if(l.type==="comp"){ ctx.globalAlpha=0.4+Math.sin(G.t*5)*0.3; px(l.x-4,y-4,8,8,C.comp); ctx.globalAlpha=1; }
+  if(l.type==="med"){ px(l.x-1,y-2,2,4,"#fff"); px(l.x-2,y-1,4,2,"#fff"); }
+  if(l.type==="ammo"){ px(l.x-1,y-2,2,4,"#7a5a10"); }
+  if(l.type==="water"){ px(l.x-1,y-1,2,3,"#cfeefb"); }
+}
+function drawPlayer(p){
+  const fl=p.hurt>0&&Math.floor(G.t*20)%2===0;
+  px(p.x-5,p.y+5,10,3,"#0a0c0d");
+  px(p.x-4,p.y-3,8,9, fl?"#e07a6a":C.player); px(p.x-4,p.y-3,8,2,C.playerHi); px(p.x-4,p.y+3,8,2,C.strap);
+  px(p.x-3,p.y-7,6,5,C.helm); px(p.x-2,p.y-6,4,2,C.visor);
+  const gx=Math.cos(p.face),gy=Math.sin(p.face);
+  const gc = p.weapon==="gauss"?"#244":(p.weapon==="flamer"?"#411":(p.weapon==="shotgun"?"#222":"#333"));
+  px(p.x+gx*4-1,p.y+gy*4-1,3,3,gc); px(p.x+gx*7-1,p.y+gy*7-1,2,2,"#555");
+}
+function drawDog(d){
+  px(d.x-4,d.y+3,8,2,"#0a0c0d");
+  px(d.x-4,d.y-2,8,5,C.dog); px(d.x-4,d.y-2,8,1,"#9a8870");
+  px(d.x+3,d.y-3,3,3,C.dogDark); px(d.x+4,d.y-3,1,1,C.dogEye); px(d.x-4,d.y-4,2,2,C.dogDark);
+  if(d.carry){ px(d.x-1,d.y-5,2,2, d.carry==="comp"?C.comp:C.scrap); }
+  if(d.bcd>(SAVE.dog.buff==="guard"?5:7)){ ctx.fillStyle=C.dogEye; ctx.font="6px monospace"; ctx.textAlign="center"; ctx.fillText("!",d.x,d.y-7); }
+}
+function drawEnemy(e){
+  if(e.type==="tick"){
+    px(e.x-3,e.y+3,6,2,"#0a0c0d"); const arm=e.fuse>0&&Math.floor(G.t*30)%2===0;
+    px(e.x-3,e.y-3,6,6, arm?"#fff":C.tick); px(e.x-3,e.y-3,6,2,C.tickDark); px(e.x-1,e.y-1,2,2,C.tickEye);
+    px(e.x-5,e.y,2,1,C.tickDark); px(e.x+3,e.y,2,1,C.tickDark);
+  } else if(e.type==="hunter"){
+    if(!(e.distract>0)){ ctx.fillStyle=e.seen?"rgba(227,67,31,0.16)":C.cone;
+      ctx.beginPath(); ctx.moveTo(e.x,e.y); ctx.arc(e.x,e.y,170,e.face-0.6,e.face+0.6); ctx.closePath(); ctx.fill(); }
+    px(e.x-7,e.y+6,14,3,"#0a0c0d"); px(e.x-7,e.y-7,14,14,C.hunter); px(e.x-7,e.y-7,14,3,C.hunterDark); px(e.x-5,e.y+5,10,2,C.hunterDark);
+    const ex=Math.cos(e.face)*4,ey=Math.sin(e.face)*4; px(e.x+ex-2,e.y+ey-2,4,4, e.distract>0?"#444":C.eye);
+    if(e.distract>0){ ctx.fillStyle="#36c5e0"; ctx.font="6px monospace"; ctx.textAlign="center"; ctx.fillText("?",e.x,e.y-9); }
+  } else if(e.type==="drone"){
+    px(e.x-5,e.y+8,10,3,"rgba(0,0,0,0.35)"); const bob=Math.sin(G.t*8+e.x)*1.5;
+    px(e.x-5,e.y-5+bob,10,8,C.drone); px(e.x-5,e.y-5+bob,10,2,"#5a6a76"); px(e.x-2,e.y-2+bob,4,3,C.droneLite);
+    const rw=Math.floor(G.t*40)%2?7:3; px(e.x-rw,e.y-7+bob,rw*2,1,C.rotor);
+  }
+}
+function drawVignette(){
+  const g=ctx.createRadialGradient(BASE_W/2,BASE_H/2,90,BASE_W/2,BASE_H/2,300);
+  g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"rgba(0,0,0,0.55)"); ctx.fillStyle=g; ctx.fillRect(0,0,BASE_W,BASE_H);
+}
+function drawAlarmTint(){ ctx.globalAlpha=0.06+Math.sin(G.t*8)*0.05+0.05; ctx.fillStyle=C.alarm; ctx.fillRect(0,0,BASE_W,BASE_H); ctx.globalAlpha=1; }
+function drawHUD(){
+  const p=G.player;
+  px(8,8,84,8,"#0a0c0d"); px(9,9,82,6,"#2a1518");
+  const hw=Math.max(0,Math.round(80*(p.hp/p.maxhp))); px(10,10,hw,4, p.hp/p.maxhp>0.3?C.med:"#ff4a4a");
+  ctx.fillStyle=C.ink; ctx.font="6px monospace"; ctx.textAlign="left"; ctx.fillText("HP",95,14);
+  const wn={shotgun:"SHOTGUN",nail:"NAILGUN",gauss:"GAUSS",flamer:"FLAMER"}[p.weapon];
+  ctx.fillStyle=C.ammo; ctx.fillText(wn+"  x"+p.ammo,8,26);
+  if(p.meds>0){ ctx.fillStyle=C.med; ctx.fillText("MEDKIT x"+p.meds+"  [R]",8,35); }
+  const bp=(G.picked.scrap||0)+(G.picked.alloy||0)+(G.picked.comp||0)+(G.picked.water||0)+(G.picked.parts||0);
+  ctx.fillStyle=C.ink; ctx.textAlign="right"; ctx.fillText("HAUL "+bp+"   SECURE "+Math.min(bp,SECURE_CAP)+"/"+SECURE_CAP,BASE_W-8,14);
+  if(G.picked.comp>0){ ctx.fillStyle=C.comp; ctx.fillText("CORES "+G.picked.comp,BASE_W-8,24); }
+  ctx.fillStyle=C.inkdim; ctx.textAlign="left";
+  if(G.dog.present){ let t="DOG: "+G.dog.state.toUpperCase(); if(G.dog.bcd>0)t+="  bark "+Math.ceil(G.dog.bcd)+"s"; ctx.fillText(t,8,BASE_H-8); }
+  else ctx.fillText("DOG: HOME",8,BASE_H-8);
+  ctx.textAlign="center";
+  if(G.extracting){ ctx.fillStyle=C.alarm; ctx.font="10px monospace"; ctx.fillText("// EXTRACTION — HOLD "+Math.max(0,Math.ceil(G.alarm))+"s //",BASE_W/2,16); }
+  else { ctx.fillStyle=C.inkdim; ctx.font="6px monospace"; ctx.fillText("loot · crack the ark [E] · reach the EXIT pad",BASE_W/2,BASE_H-8); }
+}
+function drawHack(){
+  const h=G.hack;
+  ctx.fillStyle="rgba(8,10,11,0.78)"; ctx.fillRect(0,0,BASE_W,BASE_H);
+  const bx=110,bw=292,by=140,bh=20;
+  ctx.fillStyle=C.ink; ctx.font="9px monospace"; ctx.textAlign="center";
+  ctx.fillText("ARK SPLICE — lock the current "+h.need+" times  ["+h.done+"/"+h.need+"]",BASE_W/2,by-22);
+  ctx.fillStyle=C.inkdim; ctx.font="6px monospace";
+  ctx.fillText("press SPACE when the cursor is over the green band · ESC to back off",BASE_W/2,by+bh+16);
+  px(bx,by,bw,bh,"#101314"); px(bx,by,bw,2,"#2a2d30");
+  px(bx+h.zone*bw,by+2,h.zw*bw,bh-4, h.fault>0?C.alarm:C.acid);
+  px(bx+h.cursor*bw-1,by-3,3,bh+6,C.haz);
+  for(let i=0;i<h.need;i++){ px(BASE_W/2-12+i*12,by+bh+26,8,4, i<h.done?C.acid:"#33383b"); }
+}
+
+/* ====================================================================
+   MAIN LOOP + BOOT
+   ==================================================================== */
+let last=performance.now();
+function loop(now){
+  let dt=(now-last)/1000; last=now; if(dt>0.05)dt=0.05;
+  if(SCENE==="vault"){ updateVault(dt); drawVault(); }
+  else if(SCENE==="raid"){ updateRaid(dt); drawRaid(); }
+  else { drawMenuBackdrop(); }
+  requestAnimationFrame(loop);
+}
+function drawMenuBackdrop(){
+  ctx.setTransform(1,0,0,1,0,0); px(0,0,BASE_W,BASE_H,C.ground);
+  for(let y=0;y<BASE_H;y+=32){ for(let x=0;x<BASE_W;x+=32){ const s=((x*7+y*13)%37); if(s<6) px(x+(s%4)*4,y+(s%5)*3,10,8,C.grime); }}
+  drawVignette();
+}
+
+/* ---- buttons / boot ---- */
+document.getElementById("startBtn").onclick=()=>{
+  document.getElementById("startScreen").classList.add("hide");
+  initAudio(); buildVault(); enterVault();
+};
+document.getElementById("wipeBtn").onclick=()=>{
+  wipeSave(); sfx.err && sfx.err();
+  document.getElementById("wipeBtn").textContent="Save wiped";
+  setTimeout(()=>{ document.getElementById("wipeBtn").textContent="Wipe save"; },1200);
+};
+
+SAVE = loadSave();
+buildVault();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
